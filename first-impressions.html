@@ -1,0 +1,2462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Power of First Impressions</title>
+<style>/* 核心原生呈现引擎样式 (Core Engine CSS V4) */
+:root {
+  --bg: #1c1c1e;
+  --card: #ffffff;
+  --line: rgba(0, 0, 0, 0.08);
+  --text: #1d1d1f;
+  --muted: #86868b;
+  --accent: #2997ff;
+  --r: 20px;
+}
+
+body.dark-mode {
+  --bg: #000000;
+  --card: #1c1c1e;
+  --line: rgba(255, 255, 255, 0.1);
+  --text: #f5f5f7;
+  --muted: #a1a1a6;
+  --accent: #0a84ff;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { 
+  height: 100%; background: var(--bg); color: var(--text); 
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; 
+  overflow: hidden; user-select: none; 
+  transition: background 0.4s ease, color 0.4s ease;
+}
+
+body.laser-mode {
+  cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="%23ff2a2a" opacity="0.9" /><circle cx="12" cy="12" r="10" fill="%23ff2a2a" opacity="0.3" /></svg>') 12 12, crosshair !important;
+}
+
+/* 叠片控制体系 */
+.deck { height: 100vh; width: 100vw; position: relative; overflow: hidden; }
+.slide { 
+  position: absolute; inset: 0; display: grid; place-items: center; 
+  opacity: 0; visibility: hidden; pointer-events: none; 
+  transition: opacity .6s ease-in-out, visibility 0s .6s; z-index: 1; 
+}
+.deck:not(.overview-mode) .slide.active { 
+  opacity: 1; visibility: visible; pointer-events: auto; 
+  transition: opacity .4s ease-in-out, visibility 0s; z-index: 10; 
+}
+.deck:not(.overview-mode) .slide.active .in { opacity: 1; transform: none; }
+
+.frame { 
+  width: 1280px; height: 720px; padding: 48px 56px 40px; 
+  background: var(--card); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.05);
+  display: grid; grid-template-rows: auto 1fr auto; gap: 12px; 
+  overflow: hidden; transform: scale(var(--scale, 1)); transform-origin: center center; position: relative; 
+  transition: background 0.4s ease, box-shadow 0.4s ease;
+}
+.in { opacity: 0; transform: translateY(16px); transition: .6s cubic-bezier(0.16, 1, 0.3, 1); }
+.page-num { position: absolute; bottom: 16px; right: 24px; font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: 1px; z-index: 20; }
+aside.notes { display: none; }
+
+/* 🌐 全局鸟瞰模式 (Overview) */
+.deck.overview-mode { overflow-y: auto; display: flex !important; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 30px; padding: 60px 40px; }
+.deck.overview-mode .slide { position: relative; width: 320px; height: 180px; opacity: 1; visibility: visible; pointer-events: auto; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,0.08); border-radius: 8px; border: 4px solid transparent; transition: transform 0.2s, border 0.2s, opacity 0.3s; overflow: hidden; }
+.deck.overview-mode .slide:hover { transform: scale(1.05); z-index: 20; }
+.deck.overview-mode .slide.active { border-color: var(--accent); }
+.deck.overview-mode .frame { transform: scale(0.25) !important; transform-origin: top left !important; border-radius: 0; box-shadow: none; pointer-events: none; }
+.deck.overview-mode .in { opacity: 1 !important; transform: none !important; transition: none !important; }
+
+/* 🖨️ 无损 PDF 文件流 */
+@media print {
+  @page { size: 1280px 720px; margin: 0; }
+  body, html { height: auto; overflow: auto; background: #fff !important; }
+  .deck { height: auto; overflow: visible; display: block; }
+  .slide { position: relative; opacity: 1 !important; visibility: visible !important; pointer-events: none; page-break-after: always; break-after: page; width: 1280px; height: 720px; box-shadow: none; border: none; margin: 0; }
+  .frame { transform: scale(1) !important; box-shadow: none !important; border-radius: 0 !important; background:#ffffff !important; }
+  .in { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .page-num { color: #888 !important; }
+}
+
+/* 🖌️ 悬浮画板层 */
+#annotation-layer {
+  position: absolute; inset: 0; z-index: 9999; pointer-events: none; width: 100vw; height: 100vh;
+}
+body.draw-mode #annotation-layer { pointer-events: auto; cursor: crosshair !important; }
+
+/* 🧭 灵动岛章节进度 (Chapter Pill) */
+#chapter-pill-container {
+  position: absolute; top: 16px; left: 50%; transform: translateX(-50%); min-height: 34px;
+  max-width: min(1120px, calc(100vw - 120px));
+  background: rgba(100, 100, 100, 0.15); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-radius: 999px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; padding: 4px 8px; gap: 4px; z-index: 9000;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.1); border: 1px solid rgba(255,255,255,0.1); transition: opacity 0.3s;
+}
+.deck.overview-mode ~ #chapter-pill-container { display: none; }
+.chapter-segment {
+  min-height: 26px; border-radius: 999px; min-width: 40px; max-width: 140px; padding: 4px 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; color: var(--muted); cursor: pointer; transition: 0.3s all; text-align: center; line-height: 1.2;
+  white-space: normal; word-break: break-all;
+}
+.chapter-segment.active { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+.chapter-segment.past { background: transparent; color: var(--accent); }
+
+/* 🐍 活体计算 REPL 沙盒 */
+.repl-container {
+  display: flex; flex-direction: column; width: 100%; max-height: 100%; background: #1e1e1e; border-radius: 12px; overflow: hidden; border: 1px solid #333; font-family: "JetBrains Mono", monospace;
+}
+.repl-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background: #2d2d2d; color: #a1a1a6; font-size: 13px; font-weight: bold; text-transform: uppercase; border-bottom: 1px solid #111;}
+.repl-run-btn { background: #30d158; color: #000; border: none; padding: 4px 16px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+.repl-run-btn:hover { background: #34e360; transform: scale(1.05); }
+.repl-run-btn.loading { background: #ff9f0a; pointer-events: none; }
+.repl-code-editor { padding: 16px; color: #d4d4d4; font-size: 14px; line-height: 1.6; white-space: pre; outline: none; flex: 1; resize: none; overflow-y: auto; }
+.repl-output { padding: 16px; background: #000; color: #ffeb3b; font-size: 13px; min-height: 60px; max-height: 200px; overflow-y: auto; border-top: 1px dashed #333; white-space: pre-wrap; font-family: monospace; }
+.repl-output:empty { display: none; }
+
+/* 📱 遥控器扫码覆盖层 */
+#remote-connect-overlay {
+  position: absolute; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(10px); z-index: 10000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s;
+}
+#remote-connect-overlay.show { opacity: 1; pointer-events: auto; }
+.remote-modal { background: #1c1c1e; border: 1px solid #333; padding: 40px; border-radius: 20px; box-shadow: 0 20px 80px rgba(0,0,0,0.5); text-align: center; }
+.remote-modal h2 { margin-bottom: 12px; font-size: 28px; }
+.remote-modal p { color: #86868b; margin-bottom: 30px; }
+#qrcode-container { padding: 20px; background: #fff; border-radius: 12px; display: inline-block; margin-bottom: 20px; }
+.remote-id-display { font-size: 40px; font-weight: 900; letter-spacing: 4px; color: #0a84ff; font-family: monospace; } 
+</style>
+<style>/* ============================================
+   HTML PPT Components Library V2.0
+   标准化组件库，提供布局、卡片、数据展示等常用组件
+   ============================================ */
+
+/* ============================================
+   一、布局网格系统
+   ============================================ */
+
+/* 两列网格 (1:1) */
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 20px;
+  height: 100%;
+}
+
+/* 三列网格 (1:1:1) */
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-top: 20px;
+}
+
+/* 四列网格 (1:1:1:1) */
+.grid4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-top: 20px;
+}
+
+/* 图文右侧布局 (1:1.2) */
+.grid-img-right {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 32px;
+  margin-top: 20px;
+  height: 100%;
+}
+
+/* 图文左侧布局 (1.2:1) */
+.grid-img-left {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 32px;
+  margin-top: 20px;
+  height: 100%;
+}
+
+/* 非对称布局 (2:1) */
+.grid-asymmetric-left {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 24px;
+  margin-top: 20px;
+}
+
+/* 非对称布局 (1:2) */
+.grid-asymmetric-right {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 24px;
+  margin-top: 20px;
+}
+
+/* ============================================
+   二、卡片组件
+   ============================================ */
+
+/* 基础卡片 */
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  padding: 28px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.02);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  display: flex;
+  flex-direction: column;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.08);
+}
+
+/* 顶部强调色卡片 */
+.card-accent {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  padding: 28px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.02);
+  border-top: 4px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+}
+
+/* 玻璃态卡片 */
+.card-glass {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--r);
+  padding: 28px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.1);
+  display: flex;
+  flex-direction: column;
+}
+
+/* 卡片标题 */
+.card h3 {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  margin-bottom: 12px;
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* 卡片内容 */
+.card p {
+  color: var(--muted);
+  line-height: 1.6;
+  font-size: 15px;
+  margin: 0;
+}
+
+/* ============================================
+   三、数据展示组件
+   ============================================ */
+
+/* 数据指标框 */
+.sub-metric {
+  padding: 14px 18px;
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: 8px;
+  margin-top: 16px;
+  border-left: 4px solid var(--accent);
+}
+
+body.dark-mode .sub-metric {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sub-metric strong {
+  display: block;
+  color: var(--text);
+  font-size: 15px;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.sub-metric span {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* KPI 大数字展示 */
+.kpi-block {
+  text-align: center;
+  padding: 20px;
+}
+
+.kpi-block .number {
+  font-size: 48px;
+  font-weight: 800;
+  color: var(--accent);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.kpi-block .label {
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 8px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-weight: 600;
+}
+
+.kpi-block .trend {
+  font-size: 16px;
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.kpi-block .trend.up {
+  color: #30d158;
+}
+
+.kpi-block .trend.down {
+  color: #ff453a;
+}
+
+/* 统计行 */
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stat-row:last-child {
+  border-bottom: none;
+}
+
+.stat-row .label {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.stat-row .value {
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* ============================================
+   四、文本工具组件
+   ============================================ */
+
+/* 小标签 */
+.eyebrow {
+  display: inline-flex;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.02);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+body.dark-mode .eyebrow {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* 大标题 */
+.title-lg {
+  font-size: 60px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+/* 小标题 */
+.title-sm {
+  font-size: 38px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 780;
+  margin-top: 6px;
+  color: var(--text);
+}
+
+/* 标题头部布局 */
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+/* 页码数字 */
+.num {
+  font-size: 42px;
+  color: rgba(0, 0, 0, 0.04);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+}
+
+body.dark-mode .num {
+  color: rgba(255, 255, 255, 0.08);
+}
+
+/* 副标题 */
+.sub {
+  font-size: 20px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-top: 16px;
+}
+
+/* 说明文字 */
+.caption {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-top: 8px;
+}
+
+/* ============================================
+   五、代码组件
+   ============================================ */
+
+/* 代码块 */
+.code-box {
+  background: #1e1e1e;
+  color: #d4d4d4;
+  padding: 18px;
+  border-radius: 8px;
+  font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  font-size: 13px;
+  overflow-x: auto;
+  margin-top: 12px;
+  line-height: 1.5;
+  border-left: 3px solid var(--accent);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+/* 代码高亮 */
+.code-box .highlight {
+  color: #569cd6;
+  font-weight: bold;
+}
+
+.code-box .str {
+  color: #ce9178;
+}
+
+.code-box .keyword {
+  color: #c586c0;
+  font-weight: bold;
+}
+
+.code-box .comment {
+  color: #6a9955;
+  font-style: italic;
+}
+
+.code-box .xml {
+  color: #808080;
+}
+
+/* 行内代码 */
+.code-inline {
+  background: rgba(0, 0, 0, 0.05);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 0.9em;
+  color: var(--accent);
+}
+
+body.dark-mode .code-inline {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* ============================================
+   六、装饰组件
+   ============================================ */
+
+/* 分割线 */
+.divider {
+  height: 1px;
+  background: var(--line);
+  margin: 24px 0;
+  border: none;
+}
+
+/* 强调色横条 */
+.accent-bar {
+  width: 60px;
+  height: 4px;
+  background: var(--accent);
+  border-radius: 2px;
+  margin-bottom: 16px;
+}
+
+/* 徽章 */
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  background: var(--accent);
+  color: white;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* 标签 */
+.tag {
+  display: inline-block;
+  padding: 6px 12px;
+  background: rgba(0, 0, 0, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text);
+  margin-right: 8px;
+  margin-bottom: 8px;
+}
+
+body.dark-mode .tag {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* ============================================
+   七、列表组件
+   ============================================ */
+
+/* 特性列表 */
+.feature-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.feature-list li {
+  padding: 12px 0;
+  padding-left: 32px;
+  position: relative;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.feature-list li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+  font-weight: bold;
+  font-size: 18px;
+}
+
+/* 编号列表 */
+.numbered-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: item;
+}
+
+.numbered-list li {
+  padding: 12px 0;
+  padding-left: 40px;
+  position: relative;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.6;
+  counter-increment: item;
+}
+
+.numbered-list li::before {
+  content: counter(item);
+  position: absolute;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  background: var(--accent);
+  color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+/* ============================================
+   八、时间轴组件
+   ============================================ */
+
+/* 时间轴容器 */
+.timeline {
+  position: relative;
+  padding-left: 40px;
+}
+
+/* 时间轴项目 */
+.timeline-item {
+  position: relative;
+  padding-bottom: 32px;
+}
+
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  left: -40px;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  border-radius: 50%;
+  border: 3px solid var(--card);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.timeline-item::after {
+  content: "";
+  position: absolute;
+  left: -34px;
+  top: 12px;
+  width: 2px;
+  height: calc(100% - 12px);
+  background: var(--line);
+}
+
+.timeline-item:last-child::after {
+  display: none;
+}
+
+.timeline-item .date {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 4px;
+}
+
+.timeline-item .title {
+  font-size: 18px;
+  color: var(--text);
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.timeline-item .description {
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* ============================================
+   九、对比组件
+   ============================================ */
+
+/* VS 对比表格 */
+.vs-table {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 24px;
+  align-items: center;
+  margin-top: 20px;
+}
+
+.vs-table .side {
+  padding: 24px;
+  border: 2px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.vs-table .side h4 {
+  font-size: 20px;
+  color: var(--text);
+  margin-bottom: 12px;
+  font-weight: 700;
+}
+
+.vs-table .side p {
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0;
+}
+
+.vs-table .divider {
+  font-size: 32px;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+/* 前后对比 */
+.before-after {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 20px;
+}
+
+.before-after .item {
+  padding: 24px;
+  border-radius: var(--r);
+  position: relative;
+}
+
+.before-after .before {
+  background: rgba(255, 69, 58, 0.1);
+  border: 2px solid rgba(255, 69, 58, 0.3);
+}
+
+.before-after .after {
+  background: rgba(48, 209, 88, 0.1);
+  border: 2px solid rgba(48, 209, 88, 0.3);
+}
+
+.before-after .label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 12px;
+}
+
+.before-after .before .label {
+  color: #ff453a;
+}
+
+.before-after .after .label {
+  color: #30d158;
+}
+
+/* ============================================
+   十、引用与注释
+   ============================================ */
+
+/* 引用块 */
+.quote {
+  border-left: 4px solid var(--accent);
+  padding-left: 20px;
+  margin: 24px 0;
+  font-style: italic;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+/* 注释框 */
+.note {
+  background: rgba(10, 132, 255, 0.1);
+  border: 1px solid rgba(10, 132, 255, 0.2);
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 16px;
+}
+
+.note.warning {
+  background: rgba(255, 159, 10, 0.1);
+  border-color: rgba(255, 159, 10, 0.2);
+}
+
+.note.error {
+  background: rgba(255, 69, 58, 0.1);
+  border-color: rgba(255, 69, 58, 0.2);
+}
+
+.note.success {
+  background: rgba(48, 209, 88, 0.1);
+  border-color: rgba(48, 209, 88, 0.2);
+}
+
+.note .title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--text);
+}
+
+.note p {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* ============================================
+   十一、响应式工具
+   ============================================ */
+
+/* 仅在打印时隐藏 */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* 仅在屏幕显示时隐藏 */
+@media screen {
+  .print-only {
+    display: none !important;
+  }
+}
+
+/* ============================================
+   十二、玻璃态卡片（增强版）
+   ============================================ */
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--r, 16px);
+  padding: 24px;
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+}
+
+.glass-card h3 {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+
+.glass-card p {
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 1.65;
+  margin: 0;
+}
+
+/* ============================================
+   十三、渐变文字
+   ============================================ */
+
+.gradient-text {
+  background: linear-gradient(135deg, var(--accent, #00d4ff), #b24bf3);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ============================================
+   十四、徽章与标签变体
+   ============================================ */
+
+.badge-dark {
+  display: inline-block;
+  padding: 6px 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent, #00d4ff);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.mini-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent, #00d4ff);
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+/* ============================================
+   十五、指标卡片
+   ============================================ */
+
+.metric-card {
+  text-align: center;
+  padding: 20px 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--r, 14px);
+}
+
+.metric-number {
+  font-size: 36px;
+  font-weight: 800;
+  color: var(--accent, #00d4ff);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.metric-label {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+/* ============================================
+   十六、工作流 / 流程组件
+   ============================================ */
+
+.workflow-step {
+  position: relative;
+  padding: 18px 18px 18px 56px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  min-height: 80px;
+}
+
+.workflow-step h4 {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.workflow-step p {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0;
+}
+
+.step-no {
+  position: absolute;
+  left: 16px;
+  top: 18px;
+  width: 30px;
+  height: 30px;
+  background: var(--accent, #00d4ff);
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* 管道流程带 */
+.pipeline-band {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.pipeline-node {
+  position: relative;
+  min-height: 110px;
+  padding: 16px 14px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pipeline-node::after {
+  content: '→';
+  position: absolute;
+  right: -10px;
+  top: 46%;
+  transform: translateY(-50%);
+  color: rgba(255, 255, 255, 0.3);
+  font-size: 18px;
+  font-weight: 700;
+  z-index: 1;
+}
+
+.pipeline-node:last-child::after {
+  display: none;
+}
+
+.pipeline-node h4 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 8px 0 6px;
+}
+
+.pipeline-node p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* ============================================
+   十七、章节过渡页
+   ============================================ */
+
+.chapter-slide .frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chapter-title {
+  font-size: 56px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+
+.chapter-subtitle {
+  font-size: 22px;
+  color: var(--muted);
+  margin-top: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+/* ============================================
+   十八、对比框
+   ============================================ */
+
+.contrast-box {
+  padding: 24px;
+  border-radius: var(--r, 14px);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.contrast-box h3 {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.contrast-box p {
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 1.65;
+  margin: 4px 0;
+}
+
+/* ============================================
+   十九、比喻 / 强调框
+   ============================================ */
+
+.analogy-box {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-left: 3px solid #ffd60a;
+  background: rgba(255, 214, 10, 0.06);
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.6;
+  font-style: italic;
+}
+
+/* ============================================
+   二十、图标芯片与视觉标签
+   ============================================ */
+
+.icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: rgba(var(--accent-rgb, 0, 212, 255), 0.12);
+  border: 1px solid rgba(var(--accent-rgb, 0, 212, 255), 0.26);
+  color: var(--accent, #00d4ff);
+  font-size: 14px;
+  box-shadow: 0 0 14px rgba(var(--accent-rgb, 0, 212, 255), 0.16);
+  flex-shrink: 0;
+}
+
+.visual-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 0.3px;
+}
+
+/* ============================================
+   二十一、决策流程组件
+   ============================================ */
+
+.decision-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 22px;
+  align-items: stretch;
+}
+
+.decision-flow {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.decision-step {
+  position: relative;
+  padding: 14px 16px 14px 54px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-height: 72px;
+}
+
+.decision-step h4 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.decision-step p {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0;
+}
+
+.yes-no-card {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+  margin-top: 16px;
+}
+
+/* ============================================
+   二十二、引用与大字引用
+   ============================================ */
+
+.quote-big {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.quote-big .em {
+  color: var(--accent, #00d4ff);
+  font-weight: 800;
+}
+
+/* ============================================
+   二十三、附加布局网格
+   ============================================ */
+
+/* 两列均分 */
+.two-col-even {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 20px;
+}
+
+/* 两列 4:5 */
+.two-col-45 {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  gap: 28px;
+  margin-top: 20px;
+  height: 100%;
+}
+
+/* 三列均分 */
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-top: 20px;
+}
+
+/* 四列均分 */
+.four-col {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-top: 20px;
+}
+
+/* 五列网格 */
+.five-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+  margin-top: 20px;
+}
+
+/* 三联比喻条 */
+.analogy-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 18px;
+}
+
+/* ============================================
+   二十四、图表容器
+   ============================================ */
+
+.chart-container {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--r, 14px);
+  padding: 16px;
+  overflow: hidden;
+}
+
+/* ============================================
+   二十五、表格（深色主题）
+   ============================================ */
+
+.dark-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.dark-table th {
+  text-align: left;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-weight: 700;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+}
+
+.dark-table td {
+  padding: 10px 14px;
+  color: var(--muted);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.dark-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* ============================================
+   二十六、小注释
+   ============================================ */
+
+.small-note {
+  font-size: 12px;
+  color: var(--muted);
+  opacity: 0.7;
+  line-height: 1.5;
+}
+
+/* ============================================
+   二十七、标签页切换（纯 CSS，无 JS）
+   用法：
+   <div class="tab-group">
+     <input type="radio" name="tg1" id="tg1-a" checked><label for="tg1-a">Tab A</label>
+     <input type="radio" name="tg1" id="tg1-b"><label for="tg1-b">Tab B</label>
+     <div class="tab-panel" data-tab="tg1-a">内容 A</div>
+     <div class="tab-panel" data-tab="tg1-b">内容 B</div>
+   </div>
+   ============================================ */
+
+.tab-group {
+  width: 100%;
+  position: relative;
+}
+.tab-group input[type="radio"] { display: none; }
+.tab-group .tab-bar {
+  display: flex;
+  border-bottom: 2px solid var(--line, rgba(255,255,255,0.08));
+  margin-bottom: 0;
+}
+.tab-group label {
+  flex: 1;
+  padding: 12px 20px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.3s, box-shadow 0.3s;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+}
+.tab-group label:hover { color: var(--text); }
+.tab-group input[type="radio"]:checked + label {
+  color: var(--accent, #2997ff);
+  border-bottom-color: var(--accent, #2997ff);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent, #2997ff) 30%, transparent);
+}
+.tab-group .tab-panel {
+  display: none;
+  padding: 20px 4px;
+  animation: tabFadeIn 0.3s ease;
+}
+/* Tab checked states — panels are siblings of .tab-bar, toggled via JS in core_engine or inline */
+/* Default: first panel visible */
+.tab-group .tab-panel:first-of-type { display: block; }
+.tab-group .tab-panel.active { display: block; }
+@keyframes tabFadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ============================================
+   二十八、翻转卡片（hover 触发 3D 翻转）
+   用法：
+   <div class="flip-card">
+     <div class="flip-inner">
+       <div class="flip-front">正面内容</div>
+       <div class="flip-back">背面内容</div>
+     </div>
+   </div>
+   ============================================ */
+
+.flip-card {
+  perspective: 800px;
+  min-height: 200px;
+  cursor: pointer;
+}
+.flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  transform-style: preserve-3d;
+}
+.flip-card:hover .flip-inner { transform: rotateY(180deg); }
+.flip-front, .flip-back {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border-radius: var(--r, 12px);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.flip-front {
+  background: var(--card, #f5f5f7);
+  border: 1px solid var(--line, rgba(0,0,0,0.08));
+}
+.flip-back {
+  background: var(--accent, #2997ff);
+  color: #fff;
+  transform: rotateY(180deg);
+}
+.flip-back h4 { color: #fff; }
+.flip-back p { color: rgba(255,255,255,0.85); }
+
+/* ============================================
+   二十九、悬停揭示（hover 展开详情）
+   用法：
+   <div class="hover-reveal">
+     <div class="reveal-summary">摘要文字</div>
+     <div class="reveal-detail">详细内容</div>
+   </div>
+   ============================================ */
+
+.hover-reveal {
+  border-radius: var(--r, 12px);
+  padding: 16px 20px;
+  background: var(--card, #f5f5f7);
+  border: 1px solid var(--line, rgba(0,0,0,0.08));
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+  overflow: hidden;
+}
+.hover-reveal:hover {
+  border-color: var(--accent, #2997ff);
+  box-shadow: 0 0 16px rgba(0,0,0,0.1);
+}
+.reveal-summary { font-weight: 600; color: var(--text); }
+.reveal-detail {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 0.4s ease, opacity 0.3s ease, margin-top 0.3s ease;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  margin-top: 0;
+}
+.hover-reveal:hover .reveal-detail {
+  max-height: 200px;
+  opacity: 1;
+  margin-top: 10px;
+}
+/* ============================================
+   三十、进度条 / 环形进度
+   用法：
+   <div class="progress-bar"><div class="progress-fill" style="--pct:75"></div><span>75%</span></div>
+   <div class="progress-ring" style="--pct:80"><span>80%</span></div>
+   ============================================ */
+
+.progress-bar {
+  position: relative;
+  height: 18px;
+  background: var(--line, rgba(0,0,0,0.08));
+  border-radius: 9px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: calc(var(--pct, 0) * 1%);
+  background: linear-gradient(90deg, var(--accent, #2997ff), color-mix(in srgb, var(--accent, #2997ff) 60%, #fff));
+  border-radius: 9px;
+  animation: progressGrow 1s ease-out;
+}
+.progress-bar span {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+@keyframes progressGrow { from { width: 0; } }
+
+.progress-ring {
+  --size: 80px;
+  --stroke: 7px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: conic-gradient(var(--accent, #2997ff) calc(var(--pct,0) * 3.6deg), var(--line, rgba(0,0,0,0.08)) 0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.progress-ring::before {
+  content: '';
+  position: absolute;
+  inset: var(--stroke);
+  border-radius: 50%;
+  background: var(--card, #f5f5f7);
+}
+.progress-ring span {
+  position: relative;
+  z-index: 1;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+/* ============================================
+   三十一、增强 hover 效果
+   ============================================ */
+
+.glass-card { transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease; }
+.glass-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent, #2997ff);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.15), 0 0 12px color-mix(in srgb, var(--accent, #2997ff) 30%, transparent);
+}
+
+.metric-card { transition: transform 0.3s ease, box-shadow 0.3s ease; }
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+}
+.metric-card:hover .metric-number {
+  transform: scale(1.08);
+  transition: transform 0.3s ease;
+}
+
+/* ============================================
+   三十二、Accordion 手风琴（纯 HTML details）
+   ============================================ */
+.accordion { display:flex; flex-direction:column; gap:8px; }
+.accordion details { background:var(--card,#1a1f2e); border:1px solid var(--line,rgba(255,255,255,0.08)); border-radius:var(--r,14px); overflow:hidden; transition:border-color 0.3s; }
+.accordion details[open] { border-color:var(--accent,#2997ff); }
+.accordion summary { padding:14px 20px; cursor:pointer; font-weight:600; color:var(--text); list-style:none; display:flex; align-items:center; justify-content:space-between; user-select:none; }
+.accordion summary::-webkit-details-marker { display:none; }
+.accordion summary::after { content:'▸'; transition:transform 0.3s; font-size:14px; color:var(--muted); }
+.accordion details[open] summary::after { transform:rotate(90deg); color:var(--accent); }
+.accordion .acc-body { padding:0 20px 16px; color:var(--muted); font-size:14px; line-height:1.7; animation:accOpen 0.3s ease; }
+@keyframes accOpen { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+
+/* ============================================
+   三十三、Spotlight 聚光灯
+   ============================================ */
+.spotlight-group { display:flex; gap:16px; }
+.spotlight-group > * { transition:opacity 0.4s, filter 0.4s, transform 0.4s; }
+.spotlight-group:hover > * { opacity:0.35; filter:blur(1px); transform:scale(0.97); }
+.spotlight-group:hover > *:hover { opacity:1; filter:blur(0); transform:scale(1.03); box-shadow:0 0 24px color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* PLACEHOLDER_CHUNK_2 */
+
+/* ============================================
+   三十四、Toggle Switch 开关切换
+   ============================================ */
+.toggle-switch { display:inline-flex; align-items:center; gap:10px; }
+.toggle-switch input[type="checkbox"] { display:none; }
+.toggle-switch .toggle-track { width:48px; height:26px; background:var(--line,rgba(255,255,255,0.12)); border-radius:13px; position:relative; cursor:pointer; transition:background 0.3s; }
+.toggle-switch input:checked + .toggle-track { background:var(--accent,#2997ff); }
+.toggle-switch .toggle-track::after { content:''; position:absolute; top:3px; left:3px; width:20px; height:20px; background:#fff; border-radius:50%; transition:transform 0.3s cubic-bezier(0.4,0,0.2,1); box-shadow:0 2px 6px rgba(0,0,0,0.3); }
+.toggle-switch input:checked + .toggle-track::after { transform:translateX(22px); }
+.toggle-switch .toggle-label { font-size:14px; color:var(--muted); transition:color 0.3s; }
+.toggle-switch input:checked ~ .toggle-label-on { color:var(--accent); font-weight:600; }
+.toggle-panel { display:none; animation:tabFadeIn 0.3s ease; }
+.toggle-panel.active { display:block; }
+
+/* ============================================
+   三十五、Zoom on Hover 悬停放大
+   ============================================ */
+.zoom-hover { transition:transform 0.4s cubic-bezier(0.4,0,0.2,1), box-shadow 0.4s; cursor:pointer; }
+.zoom-hover:hover { transform:scale(1.08); box-shadow:0 12px 40px rgba(0,0,0,0.25), 0 0 20px color-mix(in srgb, var(--accent) 20%, transparent); z-index:10; position:relative; }
+
+/* ============================================
+   三十六、Glow Pulse 呼吸光晕
+   ============================================ */
+.glow-pulse { animation:glowPulse 2s ease-in-out infinite; }
+@keyframes glowPulse {
+  0%,100% { box-shadow:0 0 8px color-mix(in srgb, var(--accent) 30%, transparent); }
+  50% { box-shadow:0 0 24px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 48px color-mix(in srgb, var(--accent) 20%, transparent); }
+}
+.glow-pulse-text { animation:glowPulseText 2s ease-in-out infinite; }
+@keyframes glowPulseText {
+  0%,100% { text-shadow:0 0 8px color-mix(in srgb, var(--accent) 40%, transparent); }
+  50% { text-shadow:0 0 20px color-mix(in srgb, var(--accent) 80%, transparent), 0 0 40px color-mix(in srgb, var(--accent) 30%, transparent); }
+}
+
+/* PLACEHOLDER_CHUNK_3 */
+
+/* ============================================
+   三十七、Gradient Border 流光边框
+   ============================================ */
+.gradient-border { position:relative; border-radius:var(--r,14px); padding:2px; background:linear-gradient(135deg, var(--accent,#00d4ff), #b24bf3, #ff2e97, var(--accent,#00d4ff)); background-size:300% 300%; animation:gradientFlow 4s ease infinite; }
+.gradient-border > * { background:var(--card,#1a1f2e); border-radius:calc(var(--r,14px) - 2px); }
+@keyframes gradientFlow { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+
+/* ============================================
+   三十八、Tilt Card 倾斜卡片（纯 CSS 近似）
+   ============================================ */
+.tilt-card { transition:transform 0.4s ease; perspective:800px; }
+.tilt-card:hover { transform:rotateX(4deg) rotateY(-4deg) scale(1.02); box-shadow:8px 8px 30px rgba(0,0,0,0.3), -2px -2px 10px color-mix(in srgb, var(--accent) 15%, transparent); }
+
+/* ============================================
+   三十九、Animated Counter 数字跳动（需 JS）
+   ============================================ */
+.counter-up { font-variant-numeric:tabular-nums; font-weight:800; color:var(--accent); transition:color 0.3s; }
+
+/* ============================================
+   四十、Stepper 步进器（需 JS）
+   ============================================ */
+.stepper { position:relative; }
+.stepper-nav { display:flex; gap:8px; margin-bottom:16px; }
+.stepper-dot { width:32px; height:32px; border-radius:50%; border:2px solid var(--line); background:transparent; color:var(--muted); font-size:13px; font-weight:700; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all 0.3s; }
+.stepper-dot.active { background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:0 0 12px color-mix(in srgb, var(--accent) 50%, transparent); }
+.stepper-dot.done { background:rgba(0,255,136,0.2); border-color:#00ff88; color:#00ff88; }
+.stepper-line { flex:1; height:2px; background:var(--line); align-self:center; position:relative; }
+.stepper-line .stepper-line-fill { height:100%; background:var(--accent); width:0; transition:width 0.4s ease; }
+.stepper-panel { display:none; animation:tabFadeIn 0.3s ease; }
+.stepper-panel.active { display:block; }
+
+/* ============================================
+   四十一、Carousel 轮播（需 JS）
+   ============================================ */
+.carousel { position:relative; overflow:hidden; border-radius:var(--r,14px); }
+.carousel-track { display:flex; transition:transform 0.5s cubic-bezier(0.4,0,0.2,1); }
+.carousel-slide { min-width:100%; box-sizing:border-box; padding:20px; }
+.carousel-btn { position:absolute; top:50%; transform:translateY(-50%); width:36px; height:36px; border-radius:50%; border:none; background:rgba(255,255,255,0.15); backdrop-filter:blur(6px); color:var(--text,#fff); font-size:18px; cursor:pointer; transition:all 0.3s; z-index:5; display:flex; align-items:center; justify-content:center; }
+.carousel-btn:hover { background:var(--accent,#2997ff); box-shadow:0 0 16px color-mix(in srgb, var(--accent) 50%, transparent); }
+.carousel-btn.prev { left:8px; }
+.carousel-btn.next { right:8px; }
+.carousel-dots { display:flex; justify-content:center; gap:8px; margin-top:12px; }
+.carousel-dot { width:8px; height:8px; border-radius:50%; background:var(--line,rgba(255,255,255,0.15)); border:none; cursor:pointer; transition:all 0.3s; }
+.carousel-dot.active { background:var(--accent,#2997ff); width:24px; border-radius:4px; box-shadow:0 0 8px color-mix(in srgb, var(--accent) 40%, transparent); }
+
+/* ============================================
+   四十二、Typewriter 打字机（需 JS）
+   ============================================ */
+.typewriter { font-family:inherit; white-space:pre-wrap; overflow:hidden; }
+.typewriter .tw-cursor { display:inline-block; width:2px; height:1.1em; background:var(--accent,#2997ff); margin-left:2px; animation:twBlink 0.8s step-end infinite; vertical-align:text-bottom; }
+@keyframes twBlink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ============================================
+   四十三、Quiz / Poll 小测验（需 JS）
+   ============================================ */
+.quiz { background:var(--card,#1a1f2e); border-radius:var(--r,14px); padding:24px; border:1px solid var(--line); }
+.quiz-question { font-size:18px; font-weight:700; color:var(--text); margin-bottom:16px; }
+.quiz-options { display:flex; flex-direction:column; gap:10px; }
+.quiz-option { padding:12px 18px; border:2px solid var(--line,rgba(255,255,255,0.1)); border-radius:10px; cursor:pointer; color:var(--text); font-size:15px; transition:all 0.3s; display:flex; align-items:center; gap:10px; }
+.quiz-option:hover { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, transparent); }
+.quiz-option.selected { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 15%, transparent); }
+.quiz-option.correct { border-color:#00ff88; background:rgba(0,255,136,0.12); }
+.quiz-option.wrong { border-color:#ff4466; background:rgba(255,68,102,0.12); }
+.quiz-option .quiz-marker { width:22px; height:22px; border-radius:50%; border:2px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:12px; transition:all 0.3s; flex-shrink:0; }
+.quiz-option.selected .quiz-marker { border-color:var(--accent); background:var(--accent); color:#fff; }
+.quiz-option.correct .quiz-marker { border-color:#00ff88; background:#00ff88; color:#000; }
+.quiz-option.wrong .quiz-marker { border-color:#ff4466; background:#ff4466; color:#fff; }
+.quiz-feedback { margin-top:14px; padding:12px 16px; border-radius:8px; font-size:14px; display:none; animation:accOpen 0.3s ease; }
+.quiz-feedback.show { display:block; }
+.quiz-feedback.correct { background:rgba(0,255,136,0.1); color:#00ff88; border:1px solid rgba(0,255,136,0.2); }
+.quiz-feedback.wrong { background:rgba(255,68,102,0.1); color:#ff4466; border:1px solid rgba(255,68,102,0.2); }
+
+/* ============================================
+   四十四、Morphing Number 数字翻牌（需 JS）
+   ============================================ */
+.morph-number { display:inline-flex; gap:2px; }
+.morph-digit { display:inline-block; width:0.65em; height:1.2em; overflow:hidden; position:relative; }
+.morph-digit-inner { transition:transform 0.6s cubic-bezier(0.4,0,0.2,1); display:flex; flex-direction:column; }
+.morph-digit-inner span { height:1.2em; display:flex; align-items:center; justify-content:center; font-variant-numeric:tabular-nums; font-weight:800; color:var(--accent); }
+
+/* ============================================
+   四十五、Sortable List 拖拽排序（需 JS）
+   ============================================ */
+.sortable-list { display:flex; flex-direction:column; gap:8px; }
+.sortable-item { padding:14px 18px; background:var(--card,#1a1f2e); border:1px solid var(--line); border-radius:10px; cursor:grab; display:flex; align-items:center; gap:12px; transition:all 0.3s; user-select:none; color:var(--text); }
+.sortable-item:active { cursor:grabbing; }
+.sortable-item.dragging { opacity:0.5; transform:scale(0.98); border-color:var(--accent); }
+.sortable-item .drag-handle { color:var(--muted); font-size:16px; flex-shrink:0; }
+.sortable-item.correct-pos { border-color:#00ff88; background:rgba(0,255,136,0.08); }
+.sortable-item.wrong-pos { border-color:#ff4466; background:rgba(255,68,102,0.08); }
+
+/* ============================================
+   四十六、Image Compare 图片对比滑块（需 JS）
+   ============================================ */
+.image-compare { position:relative; overflow:hidden; border-radius:var(--r,14px); cursor:ew-resize; user-select:none; }
+.image-compare .img-before, .image-compare .img-after { display:block; width:100%; height:100%; object-fit:cover; }
+.image-compare .img-before { position:absolute; top:0; left:0; clip-path:inset(0 50% 0 0); transition:clip-path 0.05s; }
+.image-compare .compare-slider { position:absolute; top:0; left:50%; width:3px; height:100%; background:var(--accent,#2997ff); transform:translateX(-50%); z-index:3; box-shadow:0 0 12px color-mix(in srgb, var(--accent) 50%, transparent); }
+.image-compare .compare-handle { position:absolute; top:50%; left:50%; width:36px; height:36px; border-radius:50%; background:var(--accent,#2997ff); transform:translate(-50%,-50%); z-index:4; display:flex; align-items:center; justify-content:center; color:#fff; font-size:14px; box-shadow:0 0 16px color-mix(in srgb, var(--accent) 60%, transparent); }
+.image-compare .compare-label { position:absolute; bottom:12px; padding:4px 12px; border-radius:6px; background:rgba(0,0,0,0.6); color:#fff; font-size:12px; font-weight:600; z-index:2; }
+.image-compare .compare-label.before { left:12px; }
+.image-compare .compare-label.after { right:12px; }
+
+/* ============================================
+   四十七、Mouse Parallax 鼠标视差（需 JS）
+   ============================================ */
+.parallax-container { position:relative; perspective:600px; overflow:hidden; }
+.parallax-layer { transition:transform 0.15s ease-out; will-change:transform; }
+
+/* ============================================
+   四十八、SVG Path Draw 路径绘制（需 JS）
+   ============================================ */
+.svg-draw path, .svg-draw line, .svg-draw polyline, .svg-draw circle, .svg-draw rect {
+  stroke-dasharray:var(--path-length, 1000);
+  stroke-dashoffset:var(--path-length, 1000);
+  transition:stroke-dashoffset 2s cubic-bezier(0.4,0,0.2,1);
+}
+.svg-draw.drawn path, .svg-draw.drawn line, .svg-draw.drawn polyline, .svg-draw.drawn circle, .svg-draw.drawn rect {
+  stroke-dashoffset:0;
+}
+
+/* ============================================
+   四十九、Confetti / Particle 粒子庆祝（需 JS）
+   ============================================ */
+.confetti-container { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; overflow:hidden; z-index:100; }
+.confetti-piece { position:absolute; top:-20px; width:10px; height:10px; opacity:0; animation:confettiFall var(--fall-duration, 3s) ease-in forwards; animation-delay:var(--fall-delay, 0s); }
+@keyframes confettiFall {
+  0% { transform:translateY(0) rotate(0deg); opacity:1; }
+  100% { transform:translateY(740px) rotate(720deg); opacity:0; }
+}
+
+/* ============================================
+   五十、Ripple Click 涟漪点击（需 JS）
+   ============================================ */
+.ripple { position:relative; overflow:hidden; }
+.ripple-wave { position:absolute; border-radius:50%; background:color-mix(in srgb, var(--accent,#2997ff) 30%, transparent); transform:scale(0); animation:rippleExpand 0.6s ease-out forwards; pointer-events:none; }
+@keyframes rippleExpand { to { transform:scale(4); opacity:0; } }
+
+/* ============================================
+   五十一、Marquee 滚动字幕（纯 CSS）
+   ============================================ */
+.marquee { overflow:hidden; white-space:nowrap; }
+.marquee-content { display:inline-flex; gap:48px; animation:marqueeScroll var(--marquee-duration, 20s) linear infinite; }
+.marquee:hover .marquee-content { animation-play-state:paused; }
+@keyframes marqueeScroll { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
+.marquee-vertical { overflow:hidden; height:var(--marquee-height, 200px); }
+.marquee-vertical .marquee-content { display:flex; flex-direction:column; gap:16px; animation:marqueeScrollV var(--marquee-duration, 15s) linear infinite; white-space:normal; }
+@keyframes marqueeScrollV { 0%{transform:translateY(0)} 100%{transform:translateY(-50%)} }
+
+/* ============================================
+   五十二、Stagger Fade 交错入场（纯 CSS）
+   ============================================ */
+.stagger > * { opacity:0; transform:translateY(20px); animation:staggerIn 0.5s ease forwards; }
+.stagger > *:nth-child(1) { animation-delay:0.05s; }
+.stagger > *:nth-child(2) { animation-delay:0.12s; }
+.stagger > *:nth-child(3) { animation-delay:0.19s; }
+.stagger > *:nth-child(4) { animation-delay:0.26s; }
+.stagger > *:nth-child(5) { animation-delay:0.33s; }
+.stagger > *:nth-child(6) { animation-delay:0.40s; }
+.stagger > *:nth-child(7) { animation-delay:0.47s; }
+.stagger > *:nth-child(8) { animation-delay:0.54s; }
+@keyframes staggerIn { to { opacity:1; transform:translateY(0); } }
+.stagger-left > * { opacity:0; transform:translateX(-30px); animation:staggerLeft 0.5s ease forwards; }
+.stagger-left > *:nth-child(1) { animation-delay:0.05s; }
+.stagger-left > *:nth-child(2) { animation-delay:0.12s; }
+.stagger-left > *:nth-child(3) { animation-delay:0.19s; }
+.stagger-left > *:nth-child(4) { animation-delay:0.26s; }
+.stagger-left > *:nth-child(5) { animation-delay:0.33s; }
+.stagger-left > *:nth-child(6) { animation-delay:0.40s; }
+@keyframes staggerLeft { to { opacity:1; transform:translateX(0); } }
+.stagger-scale > * { opacity:0; transform:scale(0.8); animation:staggerScale 0.5s ease forwards; }
+.stagger-scale > *:nth-child(1) { animation-delay:0.05s; }
+.stagger-scale > *:nth-child(2) { animation-delay:0.12s; }
+.stagger-scale > *:nth-child(3) { animation-delay:0.19s; }
+.stagger-scale > *:nth-child(4) { animation-delay:0.26s; }
+.stagger-scale > *:nth-child(5) { animation-delay:0.33s; }
+.stagger-scale > *:nth-child(6) { animation-delay:0.40s; }
+@keyframes staggerScale { to { opacity:1; transform:scale(1); } }
+
+/* ============================================
+   五十四、Skeleton Loading 骨架屏（纯 CSS）
+   ============================================ */
+.skeleton { background:linear-gradient(90deg, var(--card,#1a1f2e) 25%, color-mix(in srgb, var(--card,#1a1f2e) 80%, var(--accent,#2997ff)) 50%, var(--card,#1a1f2e) 75%); background-size:200% 100%; animation:skeletonShimmer 1.5s ease-in-out infinite; border-radius:8px; }
+.skeleton-text { height:14px; margin-bottom:10px; border-radius:4px; }
+.skeleton-text.short { width:60%; }
+.skeleton-title { height:24px; width:40%; margin-bottom:16px; border-radius:6px; }
+.skeleton-avatar { width:48px; height:48px; border-radius:50%; }
+.skeleton-card { height:120px; border-radius:var(--r,14px); }
+@keyframes skeletonShimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+/* ============================================
+   五十五、Neon Underline 霓虹下划线（纯 CSS）
+   ============================================ */
+.neon-underline { position:relative; display:inline-block; }
+.neon-underline::after { content:''; position:absolute; bottom:-4px; left:0; width:100%; height:2px; background:var(--accent,#2997ff); box-shadow:0 0 8px var(--accent,#2997ff), 0 0 16px color-mix(in srgb, var(--accent) 50%, transparent); border-radius:1px; transform:scaleX(0); transform-origin:left; transition:transform 0.4s cubic-bezier(0.4,0,0.2,1); }
+.neon-underline:hover::after, .neon-underline.active::after { transform:scaleX(1); }
+.neon-underline-always::after { transform:scaleX(1); animation:neonFlicker 3s ease-in-out infinite; }
+@keyframes neonFlicker { 0%,100%{opacity:1} 50%{opacity:0.7} 52%{opacity:1} 70%{opacity:0.85} 72%{opacity:1} }
+
+/* ============================================
+   五十六、Floating Labels 浮动标签（纯 CSS）
+   ============================================ */
+.float-labels { position:relative; display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
+.float-label { padding:6px 16px; border-radius:20px; background:color-mix(in srgb, var(--accent,#2997ff) 12%, transparent); color:var(--accent,#2997ff); font-size:13px; font-weight:600; border:1px solid color-mix(in srgb, var(--accent) 25%, transparent); animation:floatBob var(--float-duration, 3s) ease-in-out infinite; animation-delay:var(--float-delay, 0s); }
+.float-label:nth-child(odd) { --float-duration:3.2s; }
+.float-label:nth-child(even) { --float-duration:2.8s; }
+.float-label:nth-child(3n) { --float-delay:0.5s; }
+.float-label:nth-child(3n+1) { --float-delay:1s; }
+@keyframes floatBob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+
+/* ============================================
+   五十七、Orbit Animation 轨道动画（纯 CSS）
+   ============================================ */
+.orbit-container { position:relative; width:100%; aspect-ratio:1; }
+.orbit-center { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:5; }
+.orbit-ring { position:absolute; top:50%; left:50%; border:1px dashed color-mix(in srgb, var(--accent) 25%, transparent); border-radius:50%; transform:translate(-50%,-50%); }
+.orbit-ring-1 { width:60%; height:60%; }
+.orbit-ring-2 { width:80%; height:80%; }
+.orbit-ring-3 { width:100%; height:100%; }
+.orbit-item { position:absolute; animation:orbitSpin var(--orbit-duration, 12s) linear infinite; }
+.orbit-item > * { animation:orbitCounterSpin var(--orbit-duration, 12s) linear infinite; }
+@keyframes orbitSpin { from{transform:rotate(0deg) translateX(var(--orbit-radius, 100px)) rotate(0deg)} to{transform:rotate(360deg) translateX(var(--orbit-radius, 100px)) rotate(-360deg)} }
+@keyframes orbitCounterSpin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+
+/* ============================================
+   END OF COMPONENT LIBRARY
+   ============================================ */
+</style>
+<style>
+:root{--bg:#101827;--card:#f5f1e8;--text:#14202c;--muted:#596575;--accent:#e88748;--line:rgba(16,24,39,.14);--r:8px}
+body{font-family:Arial,"Microsoft YaHei",sans-serif}.frame{flex:0 0 1280px;background:var(--card);border-radius:8px}.frame:before{content:"";position:absolute;inset:0 0 auto;height:8px;background:var(--accent)}
+.frame h1,.frame h2,.frame h3{color:#14202c;letter-spacing:0}.frame p{line-height:1.45}.frame .eyebrow,.mini-tag{color:#b6532d;font-weight:800;text-transform:uppercase;letter-spacing:0}
+.slide{display:flex;align-items:center;justify-content:center}.grid2{align-items:center}.card{border-radius:8px;background:#fffdf8;box-shadow:0 12px 28px rgba(16,24,39,.08)}
+.frame .float-label{background:#e8874820;color:#8c4528;border-color:#e8874860;font-size:17px;padding:9px 15px}
+.cover-frame{background:#101827;color:#f5f1e8}.cover-frame h1,.cover-frame p,.cover-frame .eyebrow{color:#f5f1e8}
+.cover-frame:before{height:100%;inset:0;background:radial-gradient(ellipse at 75% 50%,#e8874830,transparent 52%)}
+.page-kicker{font-size:16px;font-weight:800;color:#b6532d;text-transform:uppercase;margin-bottom:10px}.keyline{font-size:21px;font-weight:700;color:#182636}.quote{font-size:34px;font-weight:800;line-height:1.2;color:#14202c}.rule{height:2px;background:#e88748;transform-origin:left;animation:draw 1.3s ease both}.orb{border-radius:50%;display:grid;place-items:center;text-align:center;font-weight:800}.halo-outer{width:310px;height:310px;background:#e8874824;border:1px solid #e8874870}.halo-mid{width:220px;height:220px;background:#e8874836;border:1px solid #e8874880}.halo-core{width:130px;height:130px;background:#e88748;color:#fff}.book{width:330px;height:390px;background:#df7e40;border-radius:6px 18px 18px 6px;box-shadow:18px 20px 0 #bf5f32,28px 32px 40px #0005;transform:rotate(5deg);display:flex;flex-direction:column;justify-content:space-between;padding:30px;color:white;animation:float 4s ease-in-out infinite}.book:after{content:"";height:90%;width:12px;position:absolute;right:18px;top:5%;background:repeating-linear-gradient(0deg,#fff,#fff 2px,#f0d2b8 3px,#f0d2b8 4px);opacity:.8}.figure{width:170px;height:260px;border-radius:90px 90px 18px 18px;background:#293b4a;position:relative;margin:auto}.figure:before{content:"";position:absolute;width:82px;height:82px;border-radius:50%;background:#d89a73;top:-44px;left:44px}.figure.casual{background:#849296}.figure.casual:before{background:#d89a73}.figure-formal{background:#293b4a}.step-num{font-size:54px;font-weight:900;color:#e88748}.word{display:inline-block;border-bottom:3px solid #e88748;padding-bottom:4px}.muted{color:#596575}.footer-note{font-size:14px;color:#596575}
+@keyframes draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes float{0%,100%{translate:0 0}50%{translate:0 -10px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<main class="deck" id="deck">
+<section class="slide active" data-chapter="The Cover">
+ <div class="frame cover-frame" style="grid-template-columns:1.1fr .9fr;grid-template-rows:1fr;padding:64px 78px;align-items:center;gap:40px">
+  <div style="z-index:1"><div class="eyebrow in" style="color:#ffad66;font-size:18px">A short English talk</div><h1 class="in" style="font-size:62px;line-height:1.02;font-weight:900;margin:22px 0">The Power of<br><span style="color:#ffad66">First Impressions</span></h1><p class="in" style="font-size:25px;color:#e4e0d8">Can we judge a book by its cover?</p><div class="rule in" style="width:180px;margin-top:32px"></div><p class="in footer-note" style="margin-top:22px;color:#c3c8cc">LOOK · GUESS · DISCOVER</p></div>
+  <div class="in" style="display:grid;place-items:center;z-index:1"><div class="book"><span style="font-size:17px;font-weight:800;letter-spacing:2px">A FIRST MEETING</span><span style="font-size:28px;font-weight:900;line-height:1.1">The story<br>beneath<br>the cover</span><span style="font-size:14px">OPEN MINDS / 01</span></div></div>
+ </div>
+ <aside class="notes"><p>Hello everyone. Today I want to talk about first impressions. We often make a quick guess when we meet someone. But can we really understand a person from one small moment? My answer is: not completely. A first impression is only the cover of a much longer story.</p></aside>
+</section>
+<section class="slide" data-chapter="The Cover">
+ <div class="frame" style="padding:62px 72px">
+  <div class="in"><div class="page-kicker">01 / One person, two looks</div><h2 style="font-size:43px;font-weight:900">Same person.<br>Different first impression.</h2></div>
+  <div class="grid2" style="margin-top:20px;gap:44px">
+   <div class="card in" style="text-align:center;padding:28px"><div class="figure figure-formal"></div><p class="keyline" style="margin-top:18px">NEAT · FORMAL · CONFIDENT?</p><p class="muted">A clean shirt can suggest care and confidence.</p></div>
+   <div class="card in" style="text-align:center;padding:28px"><div class="figure casual"></div><p class="keyline" style="margin-top:18px">RELAXED · CASUAL · FRIENDLY?</p><p class="muted">A casual look can suggest comfort and ease.</p></div>
+  </div>
+  <div class="in" style="align-self:end;display:flex;justify-content:space-between;align-items:center"><span class="word keyline">Same person</span><span class="footer-note">Clothes change the signal, not the whole person.</span></div>
+ </div>
+ <aside class="notes"><p>Imagine the same person in two different outfits. In neat clothes, we may think, “confident” or “serious.” In casual clothes, we may think, “relaxed” or “friendly.” These are only guesses. Clothes can change the signal we notice, but they do not tell us everything about the person.</p></aside>
+</section>
+<section class="slide" data-chapter="The Shortcut">
+ <div class="frame" style="padding:64px 76px">
+  <div class="in"><div class="page-kicker">02 / A fast mental shortcut</div><h2 style="font-size:44px;font-weight:900">Our brain fills in the blanks.</h2><p class="muted" style="font-size:21px;margin-top:8px">A little information can quickly become a big story.</p></div>
+  <div class="grid3" style="align-items:stretch;margin-top:42px">
+   <div class="card in" style="padding:24px"><div class="step-num">01</div><h3 style="font-size:25px">NOTICE</h3><p class="keyline">A smile · a voice · an outfit</p><p class="muted">We see or hear one small detail.</p></div>
+   <div class="card in" style="padding:24px"><div class="step-num">02</div><h3 style="font-size:25px">GUESS</h3><p class="keyline">“Maybe they are kind.”</p><p class="muted">Our mind connects it to a familiar idea.</p></div>
+   <div class="card in" style="padding:24px"><div class="step-num">03</div><h3 style="font-size:25px">BELIEVE</h3><p class="keyline">“I know what they are like.”</p><p class="muted">A quick guess starts to feel like a fact.</p></div>
+  </div>
+  <div class="rule in" style="margin-top:24px;width:100%"></div><div class="in float-labels" style="margin-top:15px"><span class="float-label">one detail</span><span class="float-label">fast story</span><span class="float-label">not the whole truth</span></div>
+ </div>
+ <aside class="notes"><p>Why do we judge so quickly? Our brains like shortcuts. First, we notice one detail, such as a smile or a quiet voice. Then we make a guess. Soon, that guess may feel like a fact. This can be useful in daily life, but it can also make us miss important information.</p></aside>
+</section>
+<section class="slide" data-chapter="The Shortcut">
+ <div class="frame" style="grid-template-columns:1fr 1fr;grid-template-rows:1fr;padding:64px 76px;gap:38px;align-items:center">
+  <div><div class="page-kicker in">03 / The halo effect</div><h2 class="in" style="font-size:43px;font-weight:900">One bright detail<br>can color the rest.</h2><p class="in muted" style="font-size:22px;margin-top:18px">When one positive quality shapes our whole opinion, it is called the <strong>halo effect</strong>.</p><div class="in float-labels" style="justify-content:flex-start;margin-top:22px"><span class="float-label">helpful</span><span class="float-label">friendly</span><span class="float-label">“good at everything?”</span></div></div>
+  <div class="in" style="display:grid;place-items:center"><div class="orb halo-outer"><div class="orb halo-mid"><div class="orb halo-core">ONE<br>GOOD<br>DETAIL</div></div></div></div>
+  <div class="in keyline" style="grid-column:1/-1;text-align:center;align-self:end;font-size:22px">A positive first sign is a clue, not proof.</div>
+ </div>
+ <aside class="notes"><p>There is a name for one kind of quick judgment: the halo effect. If someone seems friendly, we may also assume that they are helpful, smart, or good at everything. But one good quality does not prove all the others. A positive first sign is a clue, not proof.</p></aside>
+</section>
+<section class="slide" data-chapter="Look Again">
+ <div class="frame" style="padding:62px 76px">
+  <div class="in"><div class="page-kicker">04 / Look again</div><h2 style="font-size:43px;font-weight:900">Quiet doesn’t mean unfriendly.</h2><p class="muted" style="font-size:21px;margin-top:6px">The same behavior can have more than one explanation.</p></div>
+  <div class="grid2" style="margin-top:32px;gap:28px;align-items:stretch">
+   <div class="card in" style="padding:30px;border-top:6px solid #e88748"><p class="page-kicker">FIRST GUESS</p><p class="quote">“They are quiet.<br>Maybe they don’t like me.”</p><div class="rule" style="margin:22px 0;width:100%"></div><p class="keyline">QUIET → UNFRIENDLY?</p></div>
+   <div class="card in" style="padding:30px;border-top:6px solid #5d8b79"><p class="page-kicker" style="color:#47725f">OTHER POSSIBILITIES</p><p class="quote">“Maybe they are shy,<br>tired, or just listening.”</p><div class="rule" style="margin:22px 0;width:100%;background:#5d8b79"></div><p class="keyline">QUIET → MANY REASONS</p></div>
+  </div>
+  <div class="in float-labels" style="margin-top:20px"><span class="float-label">shy</span><span class="float-label">tired</span><span class="float-label">thinking</span><span class="float-label">listening</span></div>
+ </div>
+ <aside class="notes"><p>For example, a quiet classmate may seem unfriendly at first. But perhaps they are shy, tired, thinking, or simply listening. We do not know yet. When we remember that one action can have many reasons, we become less likely to judge someone too quickly.</p></aside>
+</section>
+<section class="slide" data-chapter="Look Again">
+ <div class="frame" style="padding:62px 76px">
+  <div class="in"><div class="page-kicker">05 / Show who you are</div><h2 style="font-size:43px;font-weight:900">A better first impression<br>starts with small things.</h2></div>
+  <div class="grid3" style="margin-top:36px;align-items:stretch">
+   <div class="card in" style="padding:26px"><div class="step-num">01</div><h3 style="font-size:26px">BE PRESENT</h3><p class="keyline">LOOK UP · SMILE · SAY HELLO</p><p class="muted">A warm greeting helps people feel seen.</p></div>
+   <div class="card in" style="padding:26px"><div class="step-num">02</div><h3 style="font-size:26px">LISTEN WELL</h3><p class="keyline">PAUSE · LISTEN · RESPOND</p><p class="muted">Give the other person room to speak.</p></div>
+   <div class="card in" style="padding:26px"><div class="step-num">03</div><h3 style="font-size:26px">BE YOURSELF</h3><p class="keyline">CALM · KIND · HONEST</p><p class="muted">You do not need to act like someone else.</p></div>
+  </div>
+  <div class="in" style="margin-top:24px;padding:16px 22px;background:#14202c;color:#fffdf8;border-radius:6px;font-size:20px;font-weight:700">SMALL ACTIONS · CLEAR SIGNALS · REAL YOU</div>
+ </div>
+ <aside class="notes"><p>So how can we make a good first impression? We can look up, smile, and say hello. We can listen instead of only thinking about what to say next. Most of all, we can be ourselves. We do not need to be perfect. Small, kind actions are enough.</p></aside>
+</section>
+<section class="slide" data-chapter="Look Again">
+ <div class="frame" style="padding:64px 78px">
+  <div class="in"><div class="page-kicker">06 / A kinder way to judge</div><h2 style="font-size:44px;font-weight:900">Pause. Notice. Learn more.</h2><p class="muted" style="font-size:21px;margin-top:8px">Three small steps can make our judgment fairer.</p></div>
+  <div style="display:grid;grid-template-columns:1fr 60px 1fr 60px 1fr;align-items:center;gap:12px;margin-top:54px">
+   <div class="card in" style="padding:30px;text-align:center"><div class="step-num">1</div><h3 style="font-size:27px">PAUSE</h3><p class="keyline">“This is my first guess.”</p><p class="muted">A guess is not a fact.</p></div><div class="in" style="font-size:40px;color:#e88748;text-align:center">→</div>
+   <div class="card in" style="padding:30px;text-align:center"><div class="step-num">2</div><h3 style="font-size:27px">NOTICE</h3><p class="keyline">“What did I really see?”</p><p class="muted">Separate facts from stories.</p></div><div class="in" style="font-size:40px;color:#e88748;text-align:center">→</div>
+   <div class="card in" style="padding:30px;text-align:center"><div class="step-num">3</div><h3 style="font-size:27px">LEARN</h3><p class="keyline">“What else could be true?”</p><p class="muted">Give people time to show more.</p></div>
+  </div>
+  <div class="rule in" style="width:100%;margin-top:30px"></div><p class="in keyline" style="text-align:center;font-size:24px;margin-top:17px">Curiosity is better than certainty.</p>
+ </div>
+ <aside class="notes"><p>Here is a simple way to slow down our judgment. First, pause and remind yourself, “This is only my first guess.” Next, notice what you really saw, without adding a story. Then, learn more by giving the person time. Curiosity is better than certainty.</p></aside>
+</section>
+<section class="slide" data-chapter="The Story">
+ <div class="frame cover-frame" style="display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:76px 94px;background:#101827">
+  <div class="eyebrow in" style="color:#ffad66;font-size:18px">A final thought</div><h2 class="in" style="font-size:54px;line-height:1.1;font-weight:900;color:#f5f1e8;max-width:980px;margin-top:24px">A cover is a beginning,<br><span style="color:#ffad66">not the whole story.</span></h2>
+  <div class="rule in" style="width:240px;margin:32px 0"></div><p class="in" style="font-size:25px;color:#f5f1e8">Look kindly. Stay curious. Give people time.</p><p class="in" style="font-size:18px;color:#c3c8cc;margin-top:28px">Thank you for listening.</p>
+  <div class="in float-labels" style="justify-content:flex-start;margin-top:30px"><span class="float-label">LOOK</span><span class="float-label">PAUSE</span><span class="float-label">DISCOVER</span></div>
+ </div>
+ <aside class="notes"><p>To finish, we may notice a person’s cover, but we should not stop there. A first impression can be a beginning, but it is not the whole story. Let us look kindly, stay curious, and give people time. Thank you for listening.</p></aside>
+</section>
+</main>
+<script>/* 核心智能演示脚本引擎 (Core Presentation JS Engine V4) */
+
+document.addEventListener('DOMContentLoaded', () => {
+    const deck = document.getElementById('deck');
+    const slides = [...document.querySelectorAll('.slide')];
+    let active = 0;
+    let isOverview = false;
+    let presenterWin = null;
+    let peer = null;
+    let peerConnection = null;
+
+    function getNotes() {
+        const notesEl = slides[active]?.querySelector('aside.notes');
+        return notesEl ? notesEl.innerHTML : '(No Notes)';
+    }
+
+    function updatePresenterNotes() {
+        if (presenterWin && !presenterWin.closed) {
+            const notesNode = presenterWin.document.getElementById('n');
+            if (notesNode) notesNode.innerHTML = getNotes();
+        }
+    }
+
+    function resize() {
+        if (!isOverview) {
+            document.documentElement.style.setProperty('--scale', Math.min(window.innerWidth / 1280, window.innerHeight / 720));
+        }
+    }
+
+    /* === 1. 灵动岛章节管家 (Chapter Pill) === */
+    function initChapters() {
+        const chapters = [];
+        slides.forEach(s => {
+            const chap = s.getAttribute('data-chapter');
+            if (chap && !chapters.includes(chap)) chapters.push(chap);
+        });
+        if (chapters.length > 0) {
+            const container = document.createElement('div');
+            container.id = 'chapter-pill-container';
+            chapters.forEach(c => {
+                const seg = document.createElement('div');
+                seg.className = 'chapter-segment';
+                seg.innerText = c;
+                container.appendChild(seg);
+            });
+            document.body.insertBefore(container, deck);
+        }
+    }
+
+    /* === 底层翻页核心 === */
+    function setSlide(i) {
+        active = Math.max(0, Math.min(i, slides.length - 1));
+
+        slides.forEach((s, n) => {
+            s.classList.toggle('active', n === active);
+            if (n === active && !isOverview) {
+                [...s.querySelectorAll('.in')].forEach((el, idx) => {
+                    el.style.transitionDelay = `${idx * 0.05}s`;
+                });
+            } else {
+                [...s.querySelectorAll('.in')].forEach(el => {
+                    el.style.transitionDelay = '0s';
+                });
+            }
+        });
+
+        const activeChapter = slides[active]?.getAttribute('data-chapter');
+        if (activeChapter) {
+            const segments = document.querySelectorAll('.chapter-segment');
+            let found = false;
+            segments.forEach(seg => {
+                if (seg.innerText === activeChapter) {
+                    seg.className = 'chapter-segment active';
+                    found = true;
+                } else {
+                    seg.className = found ? 'chapter-segment' : 'chapter-segment past';
+                }
+            });
+        }
+
+        updatePresenterNotes();
+        if (peerConnection) peerConnection.send({ type: 'SYNC_STATE', active, total: slides.length, notes: getNotes() });
+        if (isOverview) slides[active].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        initSlideComponents(slides[active]);
+    }
+
+    function toggleOverview(forceState) {
+        isOverview = forceState !== undefined ? forceState : !isOverview;
+        deck.classList.toggle('overview-mode', isOverview);
+        if (!isOverview) {
+            resize();
+            setSlide(active);
+        } else {
+            document.documentElement.style.setProperty('--scale', 1);
+            setSlide(active);
+        }
+    }
+
+    function togglePresenterView() {
+        if (presenterWin && !presenterWin.closed) {
+            presenterWin.focus();
+            return;
+        }
+        presenterWin = window.open('', 'Presenter', 'width=800,height=600');
+        presenterWin.document.write('<html><body style="background:#000;color:#fff;font-size:30px;padding:40px;"><div id="n">Waiting...</div></body></html>');
+        presenterWin.document.close();
+        updatePresenterNotes();
+    }
+
+    initChapters();
+
+    /* 页码与点击 */
+    slides.forEach((s, n) => {
+        const pg = document.createElement('div');
+        pg.className = 'page-num';
+        pg.innerText = `${String(n + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+        const frame = s.querySelector('.frame');
+        if (frame) frame.appendChild(pg);
+        s.addEventListener('click', e => {
+            if (isOverview) {
+                e.stopPropagation();
+                setSlide(n);
+                toggleOverview(false);
+            }
+        });
+    });
+
+    deck.addEventListener('click', e => {
+        if (isOverview || document.body.classList.contains('draw-mode')) return;
+        const tagName = e.target.tagName.toLowerCase();
+        if (tagName === 'canvas' || tagName === 'video' || tagName === 'button' || tagName === 'summary' || tagName === 'input' || tagName === 'label' || tagName === 'a') return;
+        if (e.target.closest('.accordion, .tab-group, .stepper, .carousel, .toggle-switch, .toggle-panel, .quiz, .sortable-list, .image-compare, .flip-card, .hover-reveal, .confetti-trigger, .ripple, details')) return;
+        if (e.clientX > window.innerWidth / 2) setSlide(active + 1);
+        else setSlide(active - 1);
+    });
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    /* === 2. 高阶平滑滚轮劫持 (Wheel Storytelling) === */
+    let wheelTimeout;
+    window.addEventListener('wheel', e => {
+        if (isOverview) return;
+        e.preventDefault();
+        if (wheelTimeout) return;
+        wheelTimeout = setTimeout(() => {
+            if (e.deltaY > 20) setSlide(active + 1);
+            else if (e.deltaY < -20) setSlide(active - 1);
+            wheelTimeout = null;
+        }, 300);
+    }, { passive: false });
+
+    /* === 3. 悬浮白板系统 (Annotation Canvas) === */
+    const canvas = document.createElement('canvas');
+    canvas.id = 'annotation-layer';
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    let isDrawing = false;
+
+    function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    canvas.addEventListener('mousedown', e => {
+        isDrawing = true;
+        ctx.beginPath();
+        ctx.moveTo(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('mousemove', e => {
+        if (!isDrawing) return;
+        ctx.strokeStyle = '#0a84ff';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#0a84ff';
+        ctx.lineTo(e.clientX, e.clientY);
+        ctx.stroke();
+    });
+    canvas.addEventListener('mouseup', () => { isDrawing = false; });
+
+    /* === 4. Python 活体沙盒 (Pyodide REPL) === */
+    let pyodideReady = false;
+    async function initPyodide() {
+        if (pyodideReady) return window.pyodide;
+        if (!window.loadPyodide) {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js';
+            document.head.appendChild(script);
+            await new Promise(r => { script.onload = r; });
+        }
+        window.pyodide = await loadPyodide();
+        pyodideReady = true;
+        return window.pyodide;
+    }
+
+    document.querySelectorAll('.repl[data-lang="python"]').forEach(el => {
+        const rawCode = el.innerText.trim();
+        el.innerHTML = `
+            <div class="repl-container">
+                <div class="repl-header"><span></> Python 3.11</span><button class="repl-run-btn">Run</button></div>
+                <textarea class="repl-code-editor" spellcheck="false">${rawCode}</textarea>
+                <div class="repl-output"></div>
+            </div>`;
+        const btn = el.querySelector('.repl-run-btn');
+        const editor = el.querySelector('.repl-code-editor');
+        const output = el.querySelector('.repl-output');
+
+        btn.addEventListener('click', async e => {
+            e.stopPropagation();
+            btn.innerText = 'Initializing...';
+            btn.classList.add('loading');
+            try {
+                const pyodide = await initPyodide();
+                btn.innerText = 'Running...';
+                pyodide.runPython(`
+                    import sys, io
+                    sys.stdout = io.StringIO()
+                    sys.stderr = io.StringIO()
+                `);
+                await pyodide.runPythonAsync(editor.value);
+                const stdout = pyodide.runPython('sys.stdout.getvalue()');
+                const stderr = pyodide.runPython('sys.stderr.getvalue()');
+                output.innerText = stdout + stderr;
+            } catch (err) {
+                output.innerText = err.toString();
+            } finally {
+                btn.innerText = 'Run';
+                btn.classList.remove('loading');
+            }
+        });
+    });
+
+    /* === 5. WebRTC 绝密移动端遥控 (PeerJS) === */
+    function initRemoteController() {
+        if (document.getElementById('remote-connect-overlay')) {
+            document.getElementById('remote-connect-overlay').classList.toggle('show');
+            return;
+        }
+
+        const overlay = document.createElement('div');
+        overlay.id = 'remote-connect-overlay';
+        overlay.innerHTML = `
+            <div class="remote-modal">
+                <h2>Mobile Presenter Pair</h2>
+                <p>Scan the QR code with your phone or visit the URL</p>
+                <div id="qrcode-container">Loading Engine...</div>
+                <div>Connection Pin: <span class="remote-id-display" id="peer-id-display">----</span></div>
+                <div style="margin-top:20px; font-size:12px; color:#666">Press R again to close</div>
+            </div>`;
+        document.body.appendChild(overlay);
+        setTimeout(() => overlay.classList.add('show'), 10);
+
+        const loadDependencies = async () => {
+            if (!window.Peer) {
+                const s1 = document.createElement('script');
+                s1.src = 'https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js';
+                document.head.appendChild(s1);
+                await new Promise(r => { s1.onload = r; });
+            }
+            if (!window.QRCode) {
+                const s2 = document.createElement('script');
+                s2.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+                document.head.appendChild(s2);
+                await new Promise(r => { s2.onload = r; });
+            }
+        };
+
+        loadDependencies().then(() => {
+            const peerId = 'PPT-' + Math.floor(1000 + Math.random() * 9000);
+            peer = new Peer(peerId);
+            peer.on('open', id => {
+                document.getElementById('peer-id-display').innerText = id;
+                document.getElementById('qrcode-container').innerHTML = '';
+                const cURL = window.location.href.substring(0, window.location.href.lastIndexOf('/')) + '/html_ppt_skill/resources/controller.html#' + id;
+                new QRCode(document.getElementById('qrcode-container'), { text: cURL, width: 200, height: 200 });
+                console.log('Remote controller URL:', cURL);
+            });
+            peer.on('connection', conn => {
+                peerConnection = conn;
+                overlay.classList.remove('show');
+                conn.on('data', data => {
+                    if (data.action === 'NEXT') setSlide(active + 1);
+                    if (data.action === 'PREV') setSlide(active - 1);
+                });
+                conn.send({ type: 'SYNC_STATE', active, total: slides.length, notes: getNotes() });
+            });
+        });
+    }
+
+    /* === 按键总线映射 === */
+    window.addEventListener('keydown', e => {
+        if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) {
+            e.preventDefault();
+            setSlide(active + 1);
+        }
+        if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) {
+            e.preventDefault();
+            setSlide(active - 1);
+        }
+        if (e.key === 'Home') {
+            e.preventDefault();
+            setSlide(0);
+        }
+        if (e.key === 'End') {
+            e.preventDefault();
+            setSlide(slides.length - 1);
+        }
+
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+            else if (document.exitFullscreen) document.exitFullscreen();
+        }
+
+        if (e.key === 'Escape' || e.key.toLowerCase() === 'o') {
+            e.preventDefault();
+            toggleOverview();
+        }
+        if (e.key.toLowerCase() === 'p') {
+            e.preventDefault();
+            togglePresenterView();
+        }
+        if (e.key.toLowerCase() === 'd') {
+            document.body.classList.toggle('dark-mode');
+        }
+        if (e.key.toLowerCase() === 'l') {
+            document.body.classList.toggle('laser-mode');
+            document.body.classList.remove('draw-mode');
+        }
+        if (e.key.toLowerCase() === 'a') {
+            document.body.classList.toggle('draw-mode');
+            document.body.classList.remove('laser-mode');
+        }
+        if (e.key.toLowerCase() === 'c') {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        if (e.key.toLowerCase() === 'r') {
+            e.preventDefault();
+            initRemoteController();
+        }
+    }, { passive: false });
+
+    /* === 交互组件初始化 === */
+    function initSlideComponents(slide) {
+        if (!slide) return;
+
+        /* Animated Counter */
+        slide.querySelectorAll('.counter-up:not(.counted)').forEach(el => {
+            const target = parseFloat(el.dataset.target || el.textContent);
+            const suffix = el.dataset.suffix || '';
+            const prefix = el.dataset.prefix || '';
+            const decimals = (el.dataset.decimals || '0') | 0;
+            const duration = parseFloat(el.dataset.duration || '1500');
+            el.classList.add('counted');
+            let startTime = performance.now();
+            (function tick(now) {
+                const p = Math.min((now - startTime) / duration, 1);
+                const ease = 1 - Math.pow(1 - p, 3);
+                el.textContent = prefix + (target * ease).toFixed(decimals) + suffix;
+                if (p < 1) requestAnimationFrame(tick);
+            })(startTime);
+        });
+
+        /* Stepper */
+        slide.querySelectorAll('.stepper:not(.stepper-init)').forEach(stepper => {
+            stepper.classList.add('stepper-init');
+            const dots = stepper.querySelectorAll('.stepper-dot');
+            const panels = stepper.querySelectorAll('.stepper-panel');
+            const lines = stepper.querySelectorAll('.stepper-line-fill');
+            dots.forEach((dot, i) => {
+                dot.addEventListener('click', e => {
+                    e.stopPropagation();
+                    dots.forEach((d, j) => { d.classList.toggle('active', j === i); d.classList.toggle('done', j < i); });
+                    panels.forEach((p, j) => p.classList.toggle('active', j === i));
+                    lines.forEach((l, j) => { l.style.width = j < i ? '100%' : '0'; });
+                });
+            });
+        });
+
+        /* Carousel */
+        slide.querySelectorAll('.carousel:not(.carousel-init)').forEach(c => {
+            c.classList.add('carousel-init');
+            const track = c.querySelector('.carousel-track');
+            const carouselSlides = c.querySelectorAll('.carousel-slide');
+            const dots = c.querySelectorAll('.carousel-dot');
+            let idx = 0;
+            function goTo(n) {
+                idx = ((n % carouselSlides.length) + carouselSlides.length) % carouselSlides.length;
+                track.style.transform = `translateX(-${idx * 100}%)`;
+                dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+            }
+            c.querySelectorAll('.carousel-btn.carousel-prev, .carousel-btn.prev').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); goTo(idx - 1); }));
+            c.querySelectorAll('.carousel-btn.carousel-next, .carousel-btn.next').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); goTo(idx + 1); }));
+            dots.forEach((d, i) => d.addEventListener('click', e => { e.stopPropagation(); goTo(i); }));
+        });
+
+        /* Typewriter */
+        slide.querySelectorAll('.typewriter:not(.tw-init)').forEach(el => {
+            el.classList.add('tw-init');
+            const text = el.dataset.text || el.textContent;
+            el.textContent = '';
+            const cursor = document.createElement('span');
+            cursor.className = 'tw-cursor';
+            el.appendChild(cursor);
+            let i = 0;
+            const speed = parseInt(el.dataset.speed || '50');
+            (function type() {
+                if (i < text.length) { el.insertBefore(document.createTextNode(text[i]), cursor); i++; setTimeout(type, speed); }
+            })();
+        });
+
+        /* Quiz / Poll */
+        slide.querySelectorAll('.quiz:not(.quiz-init)').forEach(quiz => {
+            quiz.classList.add('quiz-init');
+            const correct = quiz.dataset.answer;
+            const options = quiz.querySelectorAll('.quiz-option');
+            const feedback = quiz.querySelector('.quiz-feedback');
+            options.forEach(opt => {
+                opt.addEventListener('click', e => {
+                    e.stopPropagation();
+                    if (quiz.classList.contains('answered')) return;
+                    quiz.classList.add('answered');
+                    options.forEach(o => o.classList.remove('selected'));
+                    opt.classList.add('selected');
+                    const isCorrect = opt.dataset.value === correct;
+                    opt.classList.add(isCorrect ? 'correct' : 'wrong');
+                    if (!isCorrect) options.forEach(o => { if (o.dataset.value === correct) o.classList.add('correct'); });
+                    if (feedback) { feedback.classList.add('show', isCorrect ? 'correct' : 'wrong'); feedback.textContent = isCorrect ? (quiz.dataset.correctMsg || '✓ 正确！') : (quiz.dataset.wrongMsg || '✗ 再想想'); }
+                });
+            });
+        });
+
+        /* Morphing Number */
+        slide.querySelectorAll('.morph-number:not(.morph-init)').forEach(el => {
+            el.classList.add('morph-init');
+            const target = el.dataset.target || '0';
+            el.textContent = '';
+            target.split('').forEach(ch => {
+                const digit = document.createElement('span');
+                digit.className = 'morph-digit';
+                const inner = document.createElement('span');
+                inner.className = 'morph-digit-inner';
+                for (let n = 0; n <= 9; n++) { const s = document.createElement('span'); s.textContent = n; inner.appendChild(s); }
+                digit.appendChild(inner);
+                el.appendChild(digit);
+                const val = isNaN(ch) ? 0 : parseInt(ch);
+                setTimeout(() => { inner.style.transform = `translateY(-${val * 1.2}em)`; }, 100);
+            });
+        });
+
+        /* Toggle Switch */
+        slide.querySelectorAll('.toggle-switch:not(.toggle-init)').forEach(ts => {
+            ts.classList.add('toggle-init');
+            const input = ts.querySelector('input[type="checkbox"]');
+            const panels = ts.closest('.frame')?.querySelectorAll('.toggle-panel[data-toggle="' + (input?.name || '') + '"]');
+            if (input && panels) {
+                const update = () => panels.forEach(p => p.classList.toggle('active', p.dataset.value === (input.checked ? 'on' : 'off')));
+                input.addEventListener('change', e => { e.stopPropagation(); update(); });
+                ts.querySelector('.toggle-track')?.addEventListener('click', e => { e.stopPropagation(); input.checked = !input.checked; input.dispatchEvent(new Event('change')); });
+                ts.querySelectorAll('.toggle-label').forEach(lbl => lbl.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const isOn = lbl.classList.contains('toggle-label-on');
+                    if (input.checked !== isOn) { input.checked = isOn; input.dispatchEvent(new Event('change')); }
+                }));
+                ts.addEventListener('click', e => e.stopPropagation());
+                update();
+            }
+        });
+
+        /* Image Compare */
+        slide.querySelectorAll('.image-compare:not(.ic-init)').forEach(ic => {
+            ic.classList.add('ic-init');
+            const before = ic.querySelector('.img-before');
+            const slider = ic.querySelector('.compare-slider');
+            const handle = ic.querySelector('.compare-handle');
+            function setPos(x) {
+                const rect = ic.getBoundingClientRect();
+                const pct = Math.max(0, Math.min(100, ((x - rect.left) / rect.width) * 100));
+                if (before) before.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+                if (slider) slider.style.left = pct + '%';
+                if (handle) handle.style.left = pct + '%';
+            }
+            let dragging = false;
+            ic.addEventListener('mousedown', e => { e.stopPropagation(); dragging = true; setPos(e.clientX); });
+            document.addEventListener('mousemove', e => { if (dragging) setPos(e.clientX); });
+            document.addEventListener('mouseup', () => { dragging = false; });
+        });
+
+        /* SVG Path Draw */
+        slide.querySelectorAll('.svg-draw:not(.drawn)').forEach(svg => {
+            svg.querySelectorAll('path, line, polyline, circle, rect').forEach(p => {
+                const len = p.getTotalLength ? p.getTotalLength() : 1000;
+                p.style.setProperty('--path-length', len);
+                p.style.strokeDasharray = len;
+                p.style.strokeDashoffset = len;
+            });
+            requestAnimationFrame(() => svg.classList.add('drawn'));
+        });
+
+        /* Ripple Click */
+        slide.querySelectorAll('.ripple:not(.ripple-init)').forEach(el => {
+            el.classList.add('ripple-init');
+            el.addEventListener('click', e => {
+                const rect = el.getBoundingClientRect();
+                const wave = document.createElement('span');
+                wave.className = 'ripple-wave';
+                const size = Math.max(rect.width, rect.height);
+                wave.style.width = wave.style.height = size + 'px';
+                wave.style.left = (e.clientX - rect.left - size / 2) + 'px';
+                wave.style.top = (e.clientY - rect.top - size / 2) + 'px';
+                el.appendChild(wave);
+                wave.addEventListener('animationend', () => wave.remove());
+            });
+        });
+
+        /* Mouse Parallax */
+        slide.querySelectorAll('.parallax-container:not(.px-init)').forEach(pc => {
+            pc.classList.add('px-init');
+            const layers = pc.querySelectorAll('.parallax-layer');
+            pc.addEventListener('mousemove', e => {
+                const rect = pc.getBoundingClientRect();
+                const x = (e.clientX - rect.left) / rect.width - 0.5;
+                const y = (e.clientY - rect.top) / rect.height - 0.5;
+                layers.forEach(l => {
+                    const depth = parseFloat(l.dataset.depth || '0.1');
+                    l.style.transform = `translate(${x * depth * 40}px, ${y * depth * 40}px)`;
+                });
+            });
+        });
+
+        /* Sortable List */
+        slide.querySelectorAll('.sortable-list:not(.sort-init)').forEach(list => {
+            list.classList.add('sort-init');
+            let dragItem = null;
+            list.querySelectorAll('.sortable-item').forEach(item => {
+                item.draggable = true;
+                item.addEventListener('dragstart', e => { e.stopPropagation(); dragItem = item; item.classList.add('dragging'); });
+                item.addEventListener('dragend', () => { item.classList.remove('dragging'); dragItem = null; });
+                item.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); if (dragItem && dragItem !== item) list.insertBefore(dragItem, item); });
+            });
+        });
+
+        /* Confetti */
+        slide.querySelectorAll('.confetti-trigger:not(.confetti-init)').forEach(btn => {
+            btn.classList.add('confetti-init');
+            btn.addEventListener('click', e => {
+                e.stopPropagation();
+                const container = btn.closest('.frame')?.querySelector('.confetti-container') || btn.closest('.frame');
+                if (!container) return;
+                const colors = ['#00d4ff','#b24bf3','#ff2e97','#00ff88','#ffd700','#ff6b35'];
+                for (let i = 0; i < 40; i++) {
+                    const piece = document.createElement('div');
+                    piece.className = 'confetti-piece';
+                    piece.style.left = Math.random() * 100 + '%';
+                    piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+                    piece.style.setProperty('--fall-duration', (2 + Math.random() * 2) + 's');
+                    piece.style.setProperty('--fall-delay', Math.random() * 0.5 + 's');
+                    piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+                    piece.style.width = (6 + Math.random() * 8) + 'px';
+                    piece.style.height = (6 + Math.random() * 8) + 'px';
+                    container.appendChild(piece);
+                    piece.addEventListener('animationend', () => piece.remove());
+                }
+            });
+        });
+    }
+
+    /* Tab-group 全局初始化 */
+    document.querySelectorAll('.tab-group').forEach(group => {
+        const labels = group.querySelectorAll('.tab-label');
+        const panels = group.querySelectorAll('.tab-panel');
+        labels.forEach(label => {
+            label.addEventListener('click', e => {
+                e.stopPropagation();
+                const target = label.dataset.tab;
+                labels.forEach(l => l.classList.toggle('active', l === label));
+                panels.forEach(p => p.classList.toggle('active', p.dataset.tab === target));
+            });
+        });
+    });
+
+    setSlide(0);
+});
+</script>
+</body>
+</html>
